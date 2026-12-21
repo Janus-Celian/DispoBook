@@ -9,6 +9,7 @@ const $form = document.getElementById("form");
 const $list = document.getElementById("libraries");
 const $tpl = document.getElementById("lib-template");
 const $status = document.getElementById("status");
+const $auto = document.getElementById("autoCheck");
 
 // Exemples d'URL de base selon le système (aide sous le champ)
 const HINTS = {
@@ -57,8 +58,9 @@ document.getElementById("add").addEventListener("click", () => {
 
 // Chargement des valeurs enregistrées (avec conversion des anciens réglages à une seule médiathèque)
 (async () => {
-  const { libraries, baseUrl = "", systemType = DEFAULT_ADAPTER_ID } =
-    await api.storage.sync.get(["libraries", "baseUrl", "systemType"]);
+  const { libraries, baseUrl = "", systemType = DEFAULT_ADAPTER_ID, autoCheck = true } =
+    await api.storage.sync.get(["libraries", "baseUrl", "systemType", "autoCheck"]);
+  $auto.checked = autoCheck !== false;
   let list = Array.isArray(libraries) ? libraries : [];
   if (!list.length && baseUrl) list = [{ id: "main", name: "", systemType, baseUrl }];
   if (!list.length) list = [{}];
@@ -94,7 +96,7 @@ $form.addEventListener("submit", async (e) => {
   const granted = await api.permissions.request({ origins: [...origins] });
   if (!granted) return say("Accès aux sites refusé : la vérification ne pourra pas fonctionner.", false);
 
-  await api.storage.sync.set({ libraries });
+  await api.storage.sync.set({ libraries, autoCheck: $auto.checked });
   await api.storage.sync.remove(["baseUrl", "systemType"]); // anciens réglages, désormais inclus dans « libraries »
 
   // Remet les URL normalisées dans les champs
