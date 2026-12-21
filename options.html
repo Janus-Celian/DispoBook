@@ -163,7 +163,12 @@
     .opt { font-weight: 400; color: var(--muted); font-size: .85rem; }
     button.add { margin-bottom: 18px; }
     .auto-row { display: flex; align-items: flex-start; gap: 10px; margin: 4px 0 18px; cursor: pointer; }
-    .auto-row input { margin-top: 3px; }
+    .auto-row input[type="checkbox"] {
+      appearance: auto; -moz-appearance: checkbox; -webkit-appearance: checkbox;
+      width: 18px; height: 18px; flex: 0 0 18px; padding: 0; margin: 2px 0 0;
+      border-radius: 4px; accent-color: var(--accent-2); cursor: pointer;
+    }
+    .auto-row > span { font-weight: 600; line-height: 1.4; }
 
     /* ---------- Légende ---------- */
     .legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
