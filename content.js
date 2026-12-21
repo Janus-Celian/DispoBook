@@ -28,8 +28,19 @@
   // ---------- Styles ----------
   const style = document.createElement("style");
   style.textContent = `
+    .bnb-badges{display:inline-flex;align-items:center;vertical-align:middle;margin-left:6px}
     .bnb-badge{display:inline-flex;align-items:center;vertical-align:middle;margin-left:6px;
       text-decoration:none!important;cursor:pointer;line-height:1}
+    .bnb-badges .bnb-badge:first-child{margin-left:0}
+    .bnb-badges .bnb-badge+.bnb-badge{margin-left:6px}
+    /* Mobile : pastilles sur leur propre ligne, AVANT le titre (donc toujours visibles, même si le titre est long) */
+    @media (max-width:767px){
+      .bnb-host{display:flex!important;flex-direction:column;align-items:center}
+      .bnb-host>a:not(.bnb-badge){max-width:100%}
+      .bnb-host>.bnb-badges,.bnb-host>.bnb-loading{order:-1;margin:2px 0 4px}
+      .bnb-host>.bnb-badges{justify-content:center;flex-wrap:wrap;gap:6px}
+      .bnb-badges .bnb-badge+.bnb-badge{margin-left:0}
+    }
     .bnb-badge:hover{transform:scale(1.15)}
     .bnb-loading{display:inline-block;width:1em;height:1em;margin-left:6px;vertical-align:middle;
       border:2px solid #9aa0a6;border-top-color:transparent;border-radius:50%;animation:bnb-spin .8s linear infinite}
@@ -77,7 +88,7 @@
   // ---------- Badge ----------
   function clearMarks(anchor) {
     let n = anchor.nextElementSibling;
-    while (n && (n.classList.contains("bnb-badge") || n.classList.contains("bnb-loading"))) {
+    while (n && (n.classList.contains("bnb-badges") || n.classList.contains("bnb-badge") || n.classList.contains("bnb-loading"))) {
       const next = n.nextElementSibling;
       n.remove();
       n = next;
@@ -127,17 +138,17 @@
   // Une pastille par médiathèque (dans l'ordre des réglages), chacune cliquable vers SON catalogue
   function setBadge(book, res) {
     clearMarks(book.anchor);
+    book.anchor.parentElement?.classList.add("bnb-host");
     const entries = res?.libraries?.length ? res.libraries : [res];
-    let prev = book.anchor;
-    for (const entry of entries) {
-      const a = makeBadge(entry, entries.length > 1);
-      prev.insertAdjacentElement("afterend", a);
-      prev = a;
-    }
+    const box = document.createElement("span");
+    box.className = "bnb-badges";
+    for (const entry of entries) box.appendChild(makeBadge(entry, entries.length > 1));
+    book.anchor.insertAdjacentElement("afterend", box);
   }
 
   function addLoader(book) {
     clearMarks(book.anchor);
+    book.anchor.parentElement?.classList.add("bnb-host");
     const l = document.createElement("span");
     l.className = "bnb-loading";
     book.anchor.insertAdjacentElement("afterend", l);
@@ -145,47 +156,35 @@
   }
 
   // ---------- Fonctionnement ----------
-  // Au chargement : AUCUN appel au catalogue, on affiche seulement ce qui est en mémoire (2 jours).
-  // Le bouton ↻ du titre « Mes envies » lance la vérification des livres sans résultat récent.
-  // Maj + clic : tout revérifier en ignorant la mémoire.
+  // Au chargement : on affiche la mémoire (2 jours), puis — si « vérification automatique » est activée
+  // (par défaut) — les livres sans résultat récent sont vérifiés un par un, sans clic.
+  // Le bouton ↻ du titre « Mes envies » relance la vérification ; Maj + clic : tout revérifier.
   const send = (msg) => api.runtime.sendMessage(msg).catch(() => null);
   const payload = (b) => ({ title: b.title, author: b.author, isbn: b.isbn });
   let running = false;
+  let reloadBtn = null;
+  const pending = []; // livres en attente de vérification (file partagée auto / manuel)
 
-  async function showCached() {
-    const section = findWishSection();
-    if (!section) return;
-    injectButton(section);
-    const books = extractBooks(section).filter((b) => !b.anchor.dataset.bnbSeen);
-    if (!books.length) return;
-    books.forEach((b) => { b.anchor.dataset.bnbSeen = "1"; });
-    const cached = (await send({ type: "GET_CACHED", books: books.map(payload) })) || [];
-    books.forEach((b, i) => { if (cached[i]) setBadge(b, cached[i]); });
+  async function isAuto() {
+    try {
+      const { autoCheck = true } = await api.storage.sync.get("autoCheck");
+      return autoCheck !== false;
+    } catch { return true; }
   }
 
-  async function runAll(force, btn) {
-    if (running) return;
-    const section = findWishSection();
-    if (!section) return;
+  // Vide la file, un livre à la fois (le background ajoute ses propres pauses)
+  async function drain(force) {
+    if (running || !reloadBtn) return;
+    const btn = reloadBtn;
+    const count = btn.querySelector(".bnb-count");
     running = true;
     btn.disabled = true;
     btn.classList.add("bnb-run");
-    const count = btn.querySelector(".bnb-count");
-
+    let done = 0;
     try {
-      const books = extractBooks(section);
-      const cached = force ? [] : ((await send({ type: "GET_CACHED", books: books.map(payload) })) || []);
-      const todo = [];
-      books.forEach((b, i) => {
-        b.anchor.dataset.bnbSeen = "1";
-        if (cached[i]) setBadge(b, cached[i]);
-        else todo.push(b);
-      });
-      todo.forEach(addLoader);
-
-      let done = 0;
-      for (const b of todo) {
-        count.textContent = `${done}/${todo.length}`;
+      while (pending.length) {
+        const b = pending.shift();
+        count.textContent = `${done}/${done + pending.length + 1}`;
         let res;
         try {
           res = await api.runtime.sendMessage({ type: "CHECK_BOOK", book: payload(b), force: !!force });
@@ -203,22 +202,64 @@
     }
   }
 
+  // Ajoute des livres à la file (avec le petit indicateur de chargement) et lance le traitement
+  function queue(books, force) {
+    for (const b of books) {
+      if (pending.includes(b)) continue;
+      addLoader(b);
+      pending.push(b);
+    }
+    drain(force);
+  }
+
+  async function showCached() {
+    const section = findWishSection();
+    if (!section) return;
+    injectButton(section);
+    const books = extractBooks(section).filter((b) => !b.anchor.dataset.bnbSeen);
+    if (!books.length) return;
+    books.forEach((b) => { b.anchor.dataset.bnbSeen = "1"; });
+    const cached = (await send({ type: "GET_CACHED", books: books.map(payload) })) || [];
+    const missing = [];
+    books.forEach((b, i) => { if (cached[i]) setBadge(b, cached[i]); else missing.push(b); });
+    if (missing.length && (await isAuto())) queue(missing, false);
+  }
+
+  // Clic sur ↻ : vérifie les livres sans résultat récent (Maj + clic : tous, en ignorant la mémoire)
+  async function runAll(force) {
+    if (running) return;
+    const section = findWishSection();
+    if (!section) return;
+    const books = extractBooks(section);
+    const cached = force ? [] : ((await send({ type: "GET_CACHED", books: books.map(payload) })) || []);
+    const todo = [];
+    books.forEach((b, i) => {
+      b.anchor.dataset.bnbSeen = "1";
+      if (cached[i]) setBadge(b, cached[i]);
+      else todo.push(b);
+    });
+    queue(todo, force);
+  }
+
   function injectButton(section) {
     const head = section.querySelector(".panel-heading-list");
-    if (!head || head.querySelector(".bnb-reload-all")) return;
+    if (!head) return;
+    const existing = head.querySelector(".bnb-reload-all");
+    if (existing) { reloadBtn = existing; return; }
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "bnb-reload-all";
     btn.title = "Vérifier la disponibilité dans vos médiathèques\n(résultats gardés 2 jours — Maj + clic : tout revérifier)";
     btn.setAttribute("aria-label", "Vérifier la disponibilité dans vos médiathèques");
     btn.innerHTML = svg("reload") + '<span class="bnb-count"></span>';
-    btn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); runAll(e.shiftKey, btn); });
+    btn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); runAll(e.shiftKey); });
     head.appendChild(btn);
+    reloadBtn = btn;
   }
 
   showCached();
 
-  // Le site charge parfois la liste en différé / par pagination → on réaffiche la mémoire (sans appel réseau)
+  // Le site charge parfois la liste en différé / par pagination → on traite les nouveaux livres
   let timer;
   new MutationObserver(() => {
     clearTimeout(timer);

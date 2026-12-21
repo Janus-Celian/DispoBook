@@ -19,7 +19,7 @@ Un clic sur une pastille ouvre la recherche correspondante dans le catalogue de 
 
 ## Sur la page d'un livre
 
-Sur la page de n'importe quel livre Booknode, un bouton **↻** apparaît à droite de la ligne « N notes | N commentaires | N extraits ». Un clic lance la vérification au catalogue pour ce livre (sans l'ajouter à *Mes envies*) et affiche la pastille correspondante. Un nouveau clic relance la recherche en ignorant le cache.
+Sur la page de n'importe quel livre Booknode, la pastille s'affiche **automatiquement** à droite de la ligne « N notes | N commentaires | N extraits » (sans ajouter le livre à *Mes envies*). Le bouton **↻** à côté relance la recherche en ignorant le cache.
 
 ## Catalogues pris en charge
 
@@ -64,7 +64,7 @@ La page de réglages s'ouvre automatiquement à la première installation. Vous 
 
 Les réglages d'une version précédente (une seule bibliothèque) sont convertis automatiquement.
 
-Ouvrez ensuite votre page `https://booknode.com/profil/<vous>/biblio`. **Rien n'est envoyé au catalogue au chargement** : seules les pastilles déjà en mémoire (2 jours) s'affichent. Cliquez sur le bouton **↻** à côté du titre « Mes envies » pour vérifier les livres qui n'ont pas de résultat récent (un compteur indique la progression). **Maj + clic** revérifie tous les livres en ignorant la mémoire.
+Ouvrez ensuite votre page `https://booknode.com/profil/<vous>/biblio`. Les pastilles s'affichent **automatiquement** : celles déjà en mémoire (2 jours) tout de suite, les autres livres sont vérifiés un par un (un compteur indique la progression à côté du titre « Mes envies »). Le bouton **↻** relance la vérification ; **Maj + clic** revérifie tous les livres en ignorant la mémoire. Si vous préférez ne rien envoyer au catalogue sans clic de votre part, décochez **Vérifier automatiquement** dans les réglages.
 
 ## Fonctionnement
 

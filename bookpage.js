@@ -132,7 +132,10 @@
     for (const entry of entries) wrap.appendChild(makeBadge(entry, entries.length > 1));
   }
 
-  async function check(wrap, btn) {
+  let lastRes = null;      // dernier résultat : réaffiché si Booknode recharge la ligne
+  let autoStarted = false; // la vérification automatique ne part qu'une fois par page
+
+  async function check(wrap, btn, force = true) {
     const book = readBook();
     if (!book) return;
     btn.disabled = true;
@@ -140,14 +143,24 @@
     wrap.querySelectorAll(".bnb-badge").forEach((n) => n.remove());
     let res;
     try {
-      // force : un clic sur « actualiser » ignore le cache
-      res = await api.runtime.sendMessage({ type: "CHECK_BOOK", book, force: true });
+      // force : un clic sur « actualiser » ignore le cache ; la vérification automatique l'utilise
+      res = await api.runtime.sendMessage({ type: "CHECK_BOOK", book, force });
     } catch {
       res = { status: "error", reason: "messaging" };
     }
     btn.disabled = false;
     btn.classList.remove("bnb-spin");
-    showResult(wrap, res);
+    lastRes = res;
+    // Si Booknode a recréé la ligne pendant la vérification, on affiche sur le bloc actuel
+    const target = wrap.isConnected ? wrap : document.querySelector(".bnb-wrap");
+    if (target) showResult(target, res);
+  }
+
+  async function isAuto() {
+    try {
+      const { autoCheck = true } = await api.storage.sync.get("autoCheck");
+      return autoCheck !== false;
+    } catch { return true; }
   }
 
   function inject() {
@@ -165,10 +178,17 @@
     btn.title = "Vérifier la disponibilité dans vos médiathèques";
     btn.setAttribute("aria-label", btn.title);
     btn.innerHTML = svg("reload");
-    btn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); check(wrap, btn); });
+    btn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); check(wrap, btn, true); });
     wrap.appendChild(btn);
     if (statLine) statLine.appendChild(wrap); // tout à la fin de la ligne (après 🏆 s'il y en a un)
     else end.after(wrap);
+
+    // Pastille sans clic : on réaffiche le dernier résultat, sinon on lance la vérification (cache d'abord)
+    if (lastRes) showResult(wrap, lastRes);
+    else if (!autoStarted) {
+      autoStarted = true;
+      isAuto().then((auto) => { if (auto) check(wrap, btn, false); else autoStarted = false; });
+    }
   }
 
   inject();
