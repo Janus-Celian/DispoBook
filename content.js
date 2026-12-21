@@ -28,8 +28,19 @@
   // ---------- Styles ----------
   const style = document.createElement("style");
   style.textContent = `
+    .bnb-badges{display:inline-flex;align-items:center;vertical-align:middle;margin-left:6px}
     .bnb-badge{display:inline-flex;align-items:center;vertical-align:middle;margin-left:6px;
       text-decoration:none!important;cursor:pointer;line-height:1}
+    .bnb-badges .bnb-badge:first-child{margin-left:0}
+    .bnb-badges .bnb-badge+.bnb-badge{margin-left:6px}
+    /* Mobile : pastilles sur leur propre ligne, AVANT le titre (donc toujours visibles, même si le titre est long) */
+    @media (max-width:767px){
+      .bnb-host{display:flex!important;flex-direction:column;align-items:center}
+      .bnb-host>a:not(.bnb-badge){max-width:100%}
+      .bnb-host>.bnb-badges,.bnb-host>.bnb-loading{order:-1;margin:2px 0 4px}
+      .bnb-host>.bnb-badges{justify-content:center;flex-wrap:wrap;gap:6px}
+      .bnb-badges .bnb-badge+.bnb-badge{margin-left:0}
+    }
     .bnb-badge:hover{transform:scale(1.15)}
     .bnb-loading{display:inline-block;width:1em;height:1em;margin-left:6px;vertical-align:middle;
       border:2px solid #9aa0a6;border-top-color:transparent;border-radius:50%;animation:bnb-spin .8s linear infinite}
@@ -77,7 +88,7 @@
   // ---------- Badge ----------
   function clearMarks(anchor) {
     let n = anchor.nextElementSibling;
-    while (n && (n.classList.contains("bnb-badge") || n.classList.contains("bnb-loading"))) {
+    while (n && (n.classList.contains("bnb-badges") || n.classList.contains("bnb-badge") || n.classList.contains("bnb-loading"))) {
       const next = n.nextElementSibling;
       n.remove();
       n = next;
@@ -127,17 +138,17 @@
   // Une pastille par médiathèque (dans l'ordre des réglages), chacune cliquable vers SON catalogue
   function setBadge(book, res) {
     clearMarks(book.anchor);
+    book.anchor.parentElement?.classList.add("bnb-host");
     const entries = res?.libraries?.length ? res.libraries : [res];
-    let prev = book.anchor;
-    for (const entry of entries) {
-      const a = makeBadge(entry, entries.length > 1);
-      prev.insertAdjacentElement("afterend", a);
-      prev = a;
-    }
+    const box = document.createElement("span");
+    box.className = "bnb-badges";
+    for (const entry of entries) box.appendChild(makeBadge(entry, entries.length > 1));
+    book.anchor.insertAdjacentElement("afterend", box);
   }
 
   function addLoader(book) {
     clearMarks(book.anchor);
+    book.anchor.parentElement?.classList.add("bnb-host");
     const l = document.createElement("span");
     l.className = "bnb-loading";
     book.anchor.insertAdjacentElement("afterend", l);
